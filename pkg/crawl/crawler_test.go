@@ -27,6 +27,26 @@ import (
 )
 
 func TestCrawler_Crawl(t *testing.T) {
+	t.Run("ignores anchored paths relative to the crawl root", func(t *testing.T) {
+		root := makeTestFS(t, []string{"test1", "test2", "test2/subdir"}, []string{
+			"test1/a", "test2/subdir/b", "test2/keep",
+		})
+		var seen []string
+		_, err := (Crawler{
+			Limiter: ratelimit.NewUnlimited(),
+			IgnoreDirs: []*regexp.Regexp{
+				regexp.MustCompile(`^/test1$`),
+				regexp.MustCompile(`^/test2/subdir$`),
+			},
+			DirectoryEntriesPerListCall: 1,
+		}).Crawl(context.Background(), root, func(_ context.Context, path, _ string) (uint64, error) {
+			seen = append(seen, path)
+			return 0, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{filepath.Join(root, "test2", "keep")}, seen)
+	})
+
 	t.Run("ignores configured directories and non-regular files", func(t *testing.T) {
 		var matchPathInputs []string
 		var matchDirEntryInputs []string

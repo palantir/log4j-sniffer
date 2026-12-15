@@ -59,14 +59,14 @@ func (c Crawler) Crawl(ctx context.Context, root string, process ProcessFunc) (S
 		return stats, err
 	}
 	if rootFile.IsDir() {
-		err = c.processDir(ctx, &stats, root, process)
+		err = c.processDir(ctx, &stats, root, root, process)
 	} else {
 		err = c.processFile(ctx, &stats, root, rootFile.Name(), process)
 	}
 	return stats, err
 }
 
-func (c Crawler) processDir(ctx context.Context, stats *Stats, path string, process ProcessFunc) error {
+func (c Crawler) processDir(ctx context.Context, stats *Stats, root, path string, process ProcessFunc) error {
 	dirInfo, err := os.Open(path)
 	if err == nil {
 		defer func() {
@@ -111,11 +111,11 @@ func (c Crawler) processDir(ctx context.Context, stats *Stats, path string, proc
 
 			nestedPath := filepath.Join(path, entry.Name())
 			if entry.IsDir() {
-				if !c.includeDir(nestedPath) {
+				if !c.includeDir(root, nestedPath) {
 					continue
 				}
 				c.Limiter.Take()
-				if err = c.processDir(ctx, stats, nestedPath, process); err != nil {
+				if err = c.processDir(ctx, stats, root, nestedPath, process); err != nil {
 					return err
 				}
 			} else if !entry.Type().IsRegular() {
@@ -143,9 +143,10 @@ func (c Crawler) processFile(ctx context.Context, stats *Stats, path, name strin
 	return nil
 }
 
-func (c Crawler) includeDir(path string) bool {
+func (c Crawler) includeDir(root, path string) bool {
+	relative, err := filepath.Rel(root, path)
 	for _, pattern := range c.IgnoreDirs {
-		if pattern.MatchString(path) {
+		if pattern.MatchString(path) || (err == nil && pattern.MatchString("/"+filepath.ToSlash(relative))) {
 			return false
 		}
 	}
